@@ -47,7 +47,7 @@ function plugin_ref_convert($params)
       if (file_exists($target)) {
         $file_url = konawiki_private('uri.attach')."/{$fname}";
       } else {
-        $fname_ = htmlspecialchars($fname);
+        $fname_ = htmlspecialchars($fname, ENT_QUOTES);
         return "<div class='error'>[#ref:file not found:$fname_]</div>";
       }
     } else {
@@ -136,7 +136,7 @@ function plugin_ref_convert($params)
   }
   else {
     // is normal file
-    $fname_enc = htmlspecialchars($fname);
+    $fname_enc = htmlspecialchars($fname, ENT_QUOTES);
     $file_url_attr = htmlspecialchars($file_url, ENT_QUOTES);
     return "<a href='{$file_url_attr}'>{$fname_enc}</a>";
   }
