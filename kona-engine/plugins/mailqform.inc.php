@@ -18,7 +18,7 @@
 
 function plugin_mailqform_convert($params)
 {
-  konawiki_setPluginDynamic(false);	
+  konawiki_setPluginDynamic(true);
 	if (count($params) == 0) { return "[usage - #mailqform(to_email,opt...)]"; }
   $page = konawiki_getPage();
   $to_email = array_shift($params);
@@ -78,6 +78,7 @@ function plugin_mailqform_convert($params)
   $form .= 
     "</table>".
     "<input type='hidden' name='pid' value='$pid'>".
+    "<input type='hidden' name='edit_token' value='".konawiki_getEditToken(TRUE)."'>".
     "<input type='hidden' name='mailqform_mode' value='go'>".
     "</form>";
 
@@ -85,6 +86,11 @@ function plugin_mailqform_convert($params)
   if (konawiki_param("mailqform_mode", "") != "go") return $form;
   // pid check
   if (konawiki_param("pid", -1) != $pid) return $form;
+  // CSRF check
+  if (!konawiki_checkEditToken(TRUE)) {
+    $err = "意図せぬ操作が行われました。ページを戻って改めて操作を行ってください。";
+    return "<div class='error'>$err</div>".$form;
+  }
   // いたずらチェック
   if ($itazura_a != "") {
     if ($itazura_a != konawiki_param("mfii","")) {

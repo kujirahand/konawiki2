@@ -1045,8 +1045,13 @@ function konawiki_makeTagLink($tag_str)
             $tag_ = htmlspecialchars($tag);
             $icon = "";
             if ($login) {
-                $del    = konawiki_getPageURL2($page, "edit", "removetag", "tag=".urlencode($tag)."&log_id=".$log_id);
-                $icon   = "[<a href='$del'>x</a>]";
+                $del    = konawiki_getPageURL2($page, "edit", "removetag");
+                $tag_attr = htmlspecialchars($tag, ENT_QUOTES);
+                $icon   = "<form action='{$del}' method='post' style='display:inline'>".
+                    "<input type='hidden' name='log_id' value='{$log_id}' />".
+                    "<input type='hidden' name='tag' value='{$tag_attr}' />".
+                    "<input type='hidden' name='edit_token' value='".konawiki_getEditToken()."' />".
+                    "<input type='submit' value='x' /></form>";
             }
             $res .= "<li><a href='{$url}'>{$tag_}</a>{$icon}</li>\n";
         }
@@ -1057,6 +1062,7 @@ function konawiki_makeTagLink($tag_str)
         $msg_add = konawiki_lang('Add');
         $action = konawiki_getPageURL2(konawiki_getPage(), "edit", "inserttag");
         $form = "<input type='hidden' name='log_id' value='$log_id' />".
+            "<input type='hidden' name='edit_token' value='".konawiki_getEditToken()."' />".
             "<input type='text' name='tag' value='' size='8' />".
             "<input type='submit' value='$msg_add'/>";
         $tagform = "<form action='{$action}' method='post'><div>{$form}</div></form>";

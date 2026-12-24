@@ -144,7 +144,8 @@ $private['users_perm'] = ['review' => ['read' => TRUE, 'write' => TRUE]];
         self.assertNotIn("Deprecated", html)
         return (self.hidden(html, "login_auth_hash"),
                 self.hidden(html, "hash") or "",
-                self.hidden(html, "id") or "")
+                self.hidden(html, "id") or "",
+                self.hidden(html, "edit_token") or "")
 
     def db(self, kind=""):
         return sqlite3.connect(self.root / ("data/konawiki%s.db" % kind))
@@ -164,7 +165,7 @@ $private['users_perm'] = ['review' => ['read' => TRUE, 'write' => TRUE]];
     def test_api_write_creates_new_page_without_deprecated(self):
         page = "NewPage35Api"
         self.assertIsNone(self.page_body(page))
-        auth_hash, form_hash, page_id = self.editor(self.admin, page)
+        auth_hash, form_hash, page_id, edit_token = self.editor(self.admin, page)
         body = "api__write で作る新規ページ"
         res = self.post(self.admin, dict(
             page=page, action="edit", stat="api__write", id=page_id,
@@ -187,7 +188,7 @@ $private['users_perm'] = ['review' => ['read' => TRUE, 'write' => TRUE]];
         self.post(client, dict(
             page="FrontPage", action="login", user="review",
             pw="review-pass", edit_token=self.hidden(login_page, "edit_token")))
-        auth_hash, form_hash, page_id = self.editor(client, page)
+        auth_hash, form_hash, page_id, edit_token = self.editor(client, page)
         status, headers, res = self.post_no_redirect(client, dict(
             page=page, action="edit", stat="update", id=page_id,
             body=body, tag="", hash=form_hash, login_auth_hash=auth_hash))
@@ -205,19 +206,23 @@ $private['users_perm'] = ['review' => ['read' => TRUE, 'write' => TRUE]];
 
     def test_api_write_updates_existing_page(self):
         page = "NewPage35Existing"
-        auth_hash, form_hash, page_id = self.editor(self.admin, page)
+        auth_hash, form_hash, page_id, edit_token = self.editor(self.admin, page)
         body1 = "1回目の本文"
         res = self.post(self.admin, dict(
             page=page, action="edit", stat="api__write", id=page_id,
             body=body1, tag="", hash=form_hash, login_auth_hash=auth_hash))
         self.assertEqual("ok", res.split("\n")[0])
         # 既存ページの更新 (hash は保存後のものを使う)
+        # 新規作成直後は login_auth_hash が作成前の id に紐付くため
+        # セッション fallback になる。2026-12 のセキュリティ修正で
+        # fallback には edit_token が必須になったため、現在の編集画面
+        # (konawiki_page_edit.js) と同様に edit_token も送る。
         body2 = "2回目の本文"
         res = self.post(self.admin, dict(
             page=page, action="edit", stat="api__write", id=page_id,
             body=body2, tag="",
             hash=hashlib.md5(body1.encode()).hexdigest(),
-            login_auth_hash=auth_hash))
+            login_auth_hash=auth_hash, edit_token=edit_token))
         self.assert_no_deprecated(res)
         self.assertEqual("ok", res.split("\n")[0])
         self.assertEqual(body2, self.page_body(page))
