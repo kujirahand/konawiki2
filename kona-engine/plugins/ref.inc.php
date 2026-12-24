@@ -47,7 +47,7 @@ function plugin_ref_convert($params)
       if (file_exists($target)) {
         $file_url = konawiki_private('uri.attach')."/{$fname}";
       } else {
-        $fname_ = htmlspecialchars($fname);
+        $fname_ = htmlspecialchars($fname, ENT_QUOTES);
         return "<div class='error'>[#ref:file not found:$fname_]</div>";
       }
     } else {
@@ -96,7 +96,6 @@ function plugin_ref_convert($params)
       }
       else if ($c == "@" || $c == "＠") {
         $link_url = mb_substr($p, 1);
-        $link_url = htmlspecialchars($link_url, ENT_QUOTES);
         if (!preg_match("#^(http|https)#", $link_url)) {
           $link_url = konawiki_getPageURL($link_url);
         }
@@ -120,8 +119,10 @@ function plugin_ref_convert($params)
     if ($style != "") {
       $style = " style='$style'";
     }
-    $img = "<img src='{$file_url}' {$attr_s}/>";
-    $img = "<a href='{$link_url}'>{$img}</a>";
+    $file_url_attr = htmlspecialchars($file_url, ENT_QUOTES);
+    $link_url_attr = htmlspecialchars($link_url, ENT_QUOTES);
+    $img = "<img src='{$file_url_attr}' {$attr_s}/>";
+    $img = "<a href='{$link_url_attr}'>{$img}</a>";
     if ($caption != "") {
       $caption = "<br/>".$caption;
       $html = "<div class='imagecaption'{$style}>{$img}{$caption}</div>";
@@ -135,8 +136,9 @@ function plugin_ref_convert($params)
   }
   else {
     // is normal file
-    $fname_enc = htmlspecialchars($fname);
-    return "<a href='{$file_url}'>{$fname_enc}</a>";
+    $fname_enc = htmlspecialchars($fname, ENT_QUOTES);
+    $file_url_attr = htmlspecialchars($file_url, ENT_QUOTES);
+    return "<a href='{$file_url_attr}'>{$fname_enc}</a>";
   }
 }
 

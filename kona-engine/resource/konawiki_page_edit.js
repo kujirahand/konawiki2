@@ -202,7 +202,8 @@ function konawiki_edit_post()
             body:$("#body_txt").val(),
             tag:$('#tag_txt').val(),
             hash:$("#hash_param").val(),
-            login_auth_hash:$("#login_auth_hash").val()
+            login_auth_hash:$("#login_auth_hash").val(),
+            edit_token:$("#edit_token_param").val()
         },
         // result
         function(msg){ // save result

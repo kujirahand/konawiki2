@@ -76,14 +76,16 @@ function action_search_exec()
     $sql= "SELECT * FROM tags WHERE $wherestr limit 31";
     $res = db_get($sql, $params_tag);
     $log_ids = array();
+    $log_params = array();
     foreach ($res as $row) {
-        $log_id = $row['log_id'];
-        $log_ids[] = "id=$log_id";
+        $log_id = intval($row['log_id']);
+        $log_ids[] = "id=?";
+        $log_params[] = $log_id;
     }
     $log_id_str = join(" OR ", $log_ids);
     if ($log_id_str != "") {
         $sql = "SELECT name from logs where ($log_id_str) AND COALESCE(private,0)=0";
-        $res = db_get($sql);
+        $res = db_get($sql, $log_params);
     } else {
         $res = array();
     }
@@ -138,14 +140,16 @@ function action_search_tag()
     $sql= "SELECT * FROM tags WHERE $wherestr limit 31";
     $res = db_get($sql, $params_tag);
     $log_ids = array();
+    $log_params = array();
     foreach ($res as $row) {
-      $log_id = $row['log_id'];
-      $log_ids[] = "id=$log_id";
+      $log_id = intval($row['log_id']);
+      $log_ids[] = "id=?";
+      $log_params[] = $log_id;
     }
     $log_id_str = join(" OR ", $log_ids);
     if ($log_id_str != "") {
       $sql = "SELECT name from logs where ($log_id_str) AND COALESCE(private,0)=0";
-      $res = db_get($sql);
+      $res = db_get($sql, $log_params);
     } else {
       $res = array();
     }

@@ -69,8 +69,8 @@ function _freeze($freeze, $id)
 {
   konawiki_clearCache();
   $act = ($freeze == 0) ? 1 : 0;
-  $sql = "UPDATE logs SET freeze=$act WHERE id=$id";
-  db_exec($sql, []);
+  $sql = "UPDATE logs SET freeze=? WHERE id=?";
+  db_exec($sql, [$act, intval($id)]);
 }
 
 

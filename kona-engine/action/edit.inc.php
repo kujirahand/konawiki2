@@ -69,6 +69,7 @@ function _checkParam(&$log) {
     if (empty($log['conflict_body'])) $log['conflict_body'] = "";
     if (empty($log['hash'])) $log['hash'] = "";
     if (empty($log['login_auth_hash'])) $log['login_auth_hash'] = "";
+    if (empty($log['edit_token'])) $log['edit_token'] = konawiki_getEditToken();
     if (empty($log['private'])) $log['private'] = 0;
     $log['private_chk'] = ($log['private']) ? "checked" : "";
     $log['url_page_edit_js'] = getResourceURL('konawiki_page_edit.js', TRUE);
@@ -87,6 +88,8 @@ function action_edit_update()
   $id = konawiki_getPageId();
   $svr_auth_hash = konawiki_getAuthHash($id);
   $usr_auth_hash = konawiki_param("login_auth_hash", "");
+  // 認証フォーム (user/pw を直接送る) 経由か。auth 前に判定する
+  $has_credentials = (konawiki_param("user", "") !== "" && konawiki_param("pw", "") !== "");
   // ※サーバー側ハッシュが空の場合に一致とみなすと、ハッシュ未発行の
   //   ページ (初期ページ等) が未認証で書き換えられてしまうため、
   //   空でないハッシュ同士を定数時間で比較した場合のみ認証済みとする
@@ -98,6 +101,11 @@ function action_edit_update()
   // login check (2) auth form
   else if(!konawiki_auth()) {
     _err(konawiki_lang('Sorry, You do not have permission.'));
+    exit;
+  }
+  // login check (3) session only: edit_token が必須
+  else if (!$has_credentials && !konawiki_checkEditToken(TRUE)) {
+    _err("編集エラー。ページを戻って画面を更新してください。");
     exit;
   }
   konawiki_clearCache();
@@ -216,6 +224,7 @@ function action_edit_api__write()
   $id = konawiki_getPageId();
   $svr_auth_hash = konawiki_getAuthHash($id);
   $usr_auth_hash = konawiki_param("login_auth_hash", "");
+  $has_credentials = (konawiki_param("user", "") !== "" && konawiki_param("pw", "") !== "");
   // ※サーバー側ハッシュが空の場合に一致とみなしてはいけない (同上)
   if (is_string($svr_auth_hash) && $svr_auth_hash !== '' &&
       is_string($usr_auth_hash) && $usr_auth_hash !== '' &&
@@ -226,6 +235,12 @@ function action_edit_api__write()
   else if (!konawiki_auth()) {
     header("Content-Type: text/plain; charset=UTF-8");
     echo "ng\nPemission denied!";
+    exit;
+  }
+  // login check (3) session only: edit_token が必須
+  else if (!$has_credentials && !konawiki_checkEditToken(TRUE)) {
+    header("Content-Type: text/plain; charset=UTF-8");
+    echo "ng\nInvalid edit token!";
     exit;
   }
   konawiki_clearCache();
@@ -468,6 +483,10 @@ function action_edit_removetag()
     konawiki_error(
       konawiki_lang('Sorry, You do not have permission.'));
   }
+  if (!konawiki_checkEditToken(TRUE)) {
+    konawiki_error("編集エラー。ページを戻って画面を更新してください。");
+    return;
+  }
 	konawiki_clearCache();
 	// parameters
   $tag    = konawiki_param("tag", FALSE);
@@ -480,8 +499,14 @@ function action_edit_removetag()
   $sql = "DELETE FROM tags WHERE log_id=? AND tag=?";
   db_exec($sql, [$log_id, $tag]);
   $backlink = konawiki_getPageLink();
-  $insert_url = konawiki_getPageURL2(konawiki_getPage(),"edit","inserttag","log_id=$log_id&tag=".urlencode($tag));
-  $undolink = "<small><a href='$insert_url'>".konawiki_lang('Undo the tag.')."</a></small>";
+  $insert_url = konawiki_getPageURL2(konawiki_getPage(),"edit","inserttag");
+  $tag_attr = htmlspecialchars($tag, ENT_QUOTES);
+  $undolink = "<form action='{$insert_url}' method='post'><small>".
+    "<input type='hidden' name='log_id' value='{$log_id}' />".
+    "<input type='hidden' name='tag' value='{$tag_attr}' />".
+    "<input type='hidden' name='edit_token' value='".konawiki_getEditToken()."' />".
+    "<input type='submit' value='".htmlspecialchars(konawiki_lang('Undo the tag.'), ENT_QUOTES)."' />".
+    "</small></form>";
   $msg1 = sprintf(konawiki_lang('Removed tag [%s].'), $tag_html);
   konawiki_showMessage("<p>{$msg1}</p><p>{$backlink}</p><p>{$undolink}</p>");
 }
@@ -491,6 +516,10 @@ function action_edit_inserttag()
   if (!konawiki_auth()) {
     konawiki_error(
       konawiki_lang('Sorry, You do not have permission.'));
+  }
+  if (!konawiki_checkEditToken(TRUE)) {
+    konawiki_error("編集エラー。ページを戻って画面を更新してください。");
+    return;
   }
 	konawiki_clearCache();
 	// parameters
@@ -539,6 +568,8 @@ function __action_edit_command_renamepage_ex_preview()
         konawiki_error("管理者キーが違います。");
         exit;
     }
+    // 管理キーはフォームに埋め込まず、セッションで引き継ぐ
+    $_SESSION['konawiki2_rename_ex_admin'] = $admin;
     $page = konawiki_getPage();
     $edit_url = konawiki_getPageURL($page, 'edit', 'command');
     //
@@ -556,14 +587,15 @@ function __action_edit_command_renamepage_ex_preview()
     if ($conflict) {
         $body .= "<h3>エラー。ページ名が重複します！！</h3>\n";
     } else {
-        $new = htmlspecialchars($newname);
-        $old = htmlspecialchars($oldname);
+        $new = htmlspecialchars($newname, ENT_QUOTES);
+        $old = htmlspecialchars($oldname, ENT_QUOTES);
+        $token = konawiki_getEditToken();
         $body .= "<p>変更後を確認して[変更]ボタンをクリックしてください。</p>\n";
-        $body .= "<form action='$edit_url'>\n".
+        $body .= "<form action='$edit_url' method='post'>\n".
             "<input type='hidden' name='newname' value='$new'/>\n".
             "<input type='hidden' name='oldname' value='$old'/>\n".
             "<input type='hidden' name='command_mode' value='renamepage_ex'/>\n".
-            "<input type='hidden' name='admin' value='$admin'/>\n".
+            "<input type='hidden' name='edit_token' value='$token'/>\n".
             "<input type='submit' value='変更'/>\n".
             "</form>\n\n";
     }
@@ -581,11 +613,15 @@ function __action_edit_command_renamepage_ex()
   $oldname = trim(konawiki_param("oldname"));
   $newname = trim(konawiki_param("newname"));
   $admin = trim(konawiki_param("admin"));
+  if ($admin === "" && !empty($_SESSION['konawiki2_rename_ex_admin'])) {
+    $admin = $_SESSION['konawiki2_rename_ex_admin'];
+  }
+  unset($_SESSION['konawiki2_rename_ex_admin']);
   if (!konawiki_checkAdminKey($admin)) {
     konawiki_error("管理者キーが違います。");
     exit;
   }
-  
+
   $conflict = __action_edit_command_renamepage_ex_preview_f($oldname, $newname, $r);
   if ($conflict) {
     konawiki_error("コンフリクトするページがあります。");
@@ -598,14 +634,15 @@ function __action_edit_command_renamepage_ex()
     foreach ($r as $old => $new) {
       $old_htm = htmlspecialchars($old);
       $new_htm = htmlspecialchars($new);
-      $try_msg = "$old_html =&gt; $new_htm";
+      $try_msg = "$old_htm =&gt; $new_htm";
       $sql = 
         "UPDATE logs SET name=?, mtime={$now} ".
         "WHERE name=?";
       db_exec($sql, [$new, $old]);
-      $msg = "名前変更が完了しました。";
-      konawiki_showMessage($msg);
     }
+    db_commit();
+    $msg = "名前変更が完了しました。";
+    konawiki_showMessage($msg);
   } catch (Exception $e) {
     db_rollback();
     konawiki_error('Failed to rename: '.$try_msg);
